@@ -1,16 +1,15 @@
 import argparse
 import json
 
-from selectground import SelectGround
+from conclick import ConClick
 
 
 parser = argparse.ArgumentParser(description="Ground one GUI instruction.")
-parser.add_argument("--model", default="ruotian/SelectGround-8B")
+parser.add_argument("--model", default="ruotian/ConClick-8B")
 parser.add_argument("--image", required=True)
 parser.add_argument("--instruction", required=True)
-parser.add_argument("--lcr", action="store_true")
-parser.add_argument("--benchmark", choices=("screenspot_pro", "mmbench_gui_l2", "osworld_g"), default="screenspot_pro")
+parser.add_argument("--reclick", action="store_true")
 args = parser.parse_args()
 
-grounder = SelectGround(args.model)
-print(json.dumps(grounder.predict(args.image, args.instruction, lcr=args.lcr, benchmark=args.benchmark), indent=2))
+grounder = ConClick(args.model)
+print(json.dumps(grounder.predict(args.image, args.instruction, reclick=args.reclick), indent=2))

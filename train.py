@@ -22,7 +22,7 @@ from torch import nn
 from torch.utils.data import DataLoader, Dataset
 from transformers import AutoConfig, AutoModelForImageTextToText, AutoProcessor, get_scheduler
 
-from selectground import PROMPT
+from conclick import PROMPT
 
 BASE_MODEL = "Qwen/Qwen3-VL-8B-Instruct"
 BASE_REVISION = "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b"
@@ -277,7 +277,7 @@ def save(
 def main() -> None:
     torch.use_deterministic_algorithms(True)
     torch.backends.cudnn.benchmark = False
-    parser = argparse.ArgumentParser(description="Reproduce SelectGround-8B training.")
+    parser = argparse.ArgumentParser(description="Reproduce ConClick-8B training.")
     parser.add_argument("--data", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()

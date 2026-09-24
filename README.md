@@ -1,20 +1,22 @@
-# SelectGround
+# ConClick
 
-Code and assets for **GUI Grounding as Selection under Observed and Latent Competition**.
-SelectGround is trained on target–distractor pairs with coordinate SFT and an auxiliary selection loss. Latent Competitor Revisit (LCR) revisits likely competitor regions at inference time.
+Code and assets for **ConClick: Element-wise Contrastive Learning Improves GUI Grounding**.
+ConClick combines coordinate supervision with listwise ranking and pairwise margin losses on target–distractor examples. ReClick revisits promising regions and selects a click using equally weighted cross-view support and spatial agreement.
 
-| Released SelectGround-8B | ScreenSpot-Pro | MMBench-GUI L2 | OSWorld-G |
+| Released ConClick-8B | ScreenSpot-Pro | MMBench-GUI L2 | OSWorld-G |
 |---|---:|---:|---:|
-| Direct | 66.034 | 86.283 | 70.196 |
-| + LCR | **73.182** | **88.008** | **71.961** |
+| Direct | 66.03 | 86.28 | 70.20 |
+| + ReClick | **72.36** | **87.28** | **71.76** |
 
-[🤗 Model](https://huggingface.co/ruotian/SelectGround-8B) · [🤗 Data](https://huggingface.co/datasets/ruotian/ClickContrast)
+[🤗 Model](https://huggingface.co/ruotian/ConClick-8B) · [🤗 Data](https://huggingface.co/datasets/ruotian/ConClick-Data)
 
 ## Install
 
+Use Python 3.12 and an NVIDIA GPU (reference inference: 1× H200).
+
 ~~~bash
-git clone https://github.com/zhangruotian/SelectGround.git
-cd SelectGround
+git clone https://github.com/zhangruotian/ConClick.git
+cd ConClick
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -23,8 +25,8 @@ pip install -r requirements.txt
 ## Download the model
 
 ~~~bash
-hf download ruotian/SelectGround-8B --revision paper --local-dir models/SelectGround-8B
-MODEL=models/SelectGround-8B
+hf download ruotian/ConClick-8B --revision conclick --local-dir models/ConClick-8B
+MODEL=models/ConClick-8B
 ~~~
 
 ## Download benchmarks
@@ -39,7 +41,7 @@ git clone https://github.com/xlang-ai/OSWorld-G.git data/OSWorld-G
 git -C data/OSWorld-G checkout daa6bd8e0e629f0917ad2984df930bf0bd967540
 ~~~
 
-## Evaluate Direct and LCR
+## Evaluate Direct and ReClick
 
 Run all three Direct evaluations:
 
@@ -49,32 +51,30 @@ python evaluate.py --model "$MODEL" --benchmark mmbench_gui_l2 --data data/mmben
 python evaluate.py --model "$MODEL" --benchmark osworld_g --data data/OSWorld-G --output outputs/osw-direct.jsonl
 ~~~
 
-Run all three LCR evaluations:
+Run all three ReClick evaluations:
 
 ~~~bash
-python evaluate.py --model "$MODEL" --benchmark screenspot_pro --data data/screenspot-pro --lcr --output outputs/ssp-lcr.jsonl
-python evaluate.py --model "$MODEL" --benchmark mmbench_gui_l2 --data data/mmbench-gui --lcr --output outputs/mmb-lcr.jsonl
-python evaluate.py --model "$MODEL" --benchmark osworld_g --data data/OSWorld-G --lcr --output outputs/osw-lcr.jsonl
+python evaluate.py --model "$MODEL" --benchmark screenspot_pro --data data/screenspot-pro --reclick --output outputs/ssp-reclick.jsonl
+python evaluate.py --model "$MODEL" --benchmark mmbench_gui_l2 --data data/mmbench-gui --reclick --output outputs/mmb-reclick.jsonl
+python evaluate.py --model "$MODEL" --benchmark osworld_g --data data/OSWorld-G --reclick --output outputs/osw-reclick.jsonl
 ~~~
 
 ## Single-image inference
 
 ~~~bash
 python infer.py --model "$MODEL" --image screenshot.png --instruction "Click the Save button"
-python infer.py --model "$MODEL" --image screenshot.png --instruction "Click the Save button" --lcr
+python infer.py --model "$MODEL" --image screenshot.png --instruction "Click the Save button" --reclick
 ~~~
 
 ## Reproduce training
 
-The released paper checkpoint predates our fully frozen environment, and its complete low-level execution state—including the exact data order, software and CUDA kernel versions, and distributed operation order—was not preserved, so its exact optimization trajectory cannot be replayed from scratch. We therefore release it for exact paper evaluation and provide a pinned deterministic recipe below that reproduces a new checkpoint byte-for-byte.
-
-Reference training uses **2 NVIDIA H100 GPUs**. Reference evaluation uses **1 NVIDIA H200 GPU**.
+Train on 2 GPUs (reference: 2× H100):
 
 ~~~bash
-hf download ruotian/ClickContrast --repo-type dataset --revision paper --local-dir data/clickcontrast
-CUDA_VISIBLE_DEVICES=0,1 bash reproduce.sh data/clickcontrast outputs/reproduction
+hf download ruotian/ConClick-Data --repo-type dataset --revision conclick --local-dir data/conclick-data
+CUDA_VISIBLE_DEVICES=0,1 bash reproduce.sh data/conclick-data outputs/reproduction
 ~~~
 
-The reproduced checkpoint is written to **outputs/reproduction**. Its reference H200 results are `65.528 / 85.671 / 69.804` with Direct inference and `71.917 / 87.730 / 71.961` with LCR on ScreenSpot-Pro, MMBench-GUI L2, and OSWorld-G, respectively.
+The checkpoint is saved to `outputs/reproduction`; set `MODEL=outputs/reproduction` to evaluate it. This deterministic recipe produces a new checkpoint; use the released model for paper results.
 
 Code is Apache-2.0. Screenshot terms are described in the dataset card.

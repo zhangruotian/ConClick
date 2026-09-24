@@ -1,15 +1,10 @@
-"""Latent Competitor Revisit on the trained SelectGround selector."""
+"""ReClick on the trained ConClick selector."""
 import math
 from collections import defaultdict
 
 import torch
 from PIL import Image
 
-WEIGHTS = {
-    "screenspot_pro": (.85, .275, .3),
-    "mmbench_gui_l2": (.475, 1.625, .3),
-    "osworld_g": (.125, .15, .3),
-}
 CENTERS = ((.3, .3), (.7, .3), (.3, .7), (.7, .7))
 
 
@@ -27,14 +22,6 @@ def region_score(scores, grid, size, box):
     mask = ((x[None, :] >= box[0]) & (x[None, :] < box[2])
             & (y[:, None] >= box[1]) & (y[:, None] < box[3])).flatten()
     values = scores[mask]
-    return float(torch.logsumexp(values.float(), 0) - math.log(values.numel()))
-
-
-def local_score(scores, grid, size, point):
-    row = min(grid[0] - 1, max(0, int(point[1] / size[1] * grid[0])))
-    column = min(grid[1] - 1, max(0, int(point[0] / size[0] * grid[1])))
-    values = scores.reshape(grid)[max(0, row-1):min(grid[0], row+2),
-                                  max(0, column-1):min(grid[1], column+2)].flatten()
     return float(torch.logsumexp(values.float(), 0) - math.log(values.numel()))
 
 
@@ -89,7 +76,7 @@ def zscore(values):
     return [(value-mean) / max(std, 1e-6) for value in values]
 
 
-def select(candidates, evidence, selector, size, weights):
+def select(candidates, evidence, size):
     eligible = [c for c in candidates if c["point"] is not None]
     by_name = {c["name"]: c for c in eligible}
     accumulated = defaultdict(list)
@@ -108,25 +95,19 @@ def select(candidates, evidence, selector, size, weights):
     if not eligible:
         return candidates[0]
     likelihood = zscore([sum(accumulated[c["name"]])/len(accumulated[c["name"]]) for c in eligible])
-    by_name = {c["name"]: c for c in eligible}
-    anchor = by_name.get("q0", by_name.get("p0", eligible[0]))["point"]
 
     def distance(a, b):
         return math.hypot((a[0]-b[0])/size[0], (a[1]-b[1])/size[1])
 
-    proximity = zscore([-distance(c["point"], anchor) for c in eligible])
-    selection = zscore([selector[c["name"]] for c in eligible])
     agreement = zscore([
         -sum(distance(c["point"], other["point"]) for other in eligible if other is not c)/max(1, len(eligible)-1)
         for c in eligible
     ])
-    scores = [likelihood[i] + weights[0]*proximity[i] + weights[1]*selection[i] + weights[2]*agreement[i]
-              for i in range(len(eligible))]
+    scores = [likelihood[i] + agreement[i] for i in range(len(eligible))]
     return eligible[max(range(len(eligible)), key=lambda i: (scores[i], -i))]
 
 
-def revisit(grounder, source, instruction, benchmark, ablation):
-    weights = WEIGHTS[benchmark]
+def revisit(grounder, source, instruction):
     full = (0, 0, *source.size)
     p0, prefix, selector, grid = grounder.observe(source, instruction, capture=True)
     candidates = [{"name": "p0", "source_view": "full", **p0}]
@@ -136,13 +117,6 @@ def revisit(grounder, source, instruction, benchmark, ablation):
              for i, (x, y) in enumerate(CENTERS)}
     ranked = sorted(boxes, key=lambda name: (-region_score(selector, grid, source.size, boxes[name]), name))
     chosen = ranked[:2]
-    if ablation == "no_competitors":
-        chosen = []
-    elif ablation == "no_selector":
-        chosen = ["grid_0", "grid_3"]
-        weights = (weights[0], 0., weights[2])
-    elif ablation != "full":
-        raise ValueError(ablation)
     selected = {}
     if p0["point"] is not None:
         selected["q0"] = crop_box(p0["point"], source.size, .4)
@@ -162,12 +136,10 @@ def revisit(grounder, source, instruction, benchmark, ablation):
                    and (text := response(c["point"], box)) is not None}
         values = score(grounder, prefixes.pop(view), list(visible.values()))
         evidence[view] = {name: (text, values[text]) for name, text in visible.items()}
-    selection = {c["name"]: local_score(selector, grid, source.size, c["point"])
-                 for c in candidates if c["point"] is not None}
-    best = select(candidates, evidence, selection, source.size, weights)
+    best = select(candidates, evidence, source.size)
     point = best["point"]
     return {
-        "method": "SelectGround+LCR", "point": point,
+        "method": "ConClick+ReClick", "point": point,
         "normalized_point": [1000*point[0]/source.width, 1000*point[1]/source.height] if point is not None else None,
         "raw_response": best["raw_response"], "selected_candidate": best["name"],
         "view_boxes": {name: list(box) for name, (box, _) in views.items()},

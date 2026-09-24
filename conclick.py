@@ -1,4 +1,4 @@
-"""SelectGround-8B: pinned backbone, coordinate decoding, and LCR."""
+"""ConClick-8B: pinned backbone, coordinate decoding, and ReClick."""
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,11 +40,11 @@ def prediction(raw, size):
     return {"point": point, "normalized_point": normalized, "raw_response": raw}
 
 
-class SelectGround:
-    def __init__(self, checkpoint="ruotian/SelectGround-8B"):
+class ConClick:
+    def __init__(self, checkpoint="ruotian/ConClick-8B"):
         path = Path(checkpoint)
         if not path.is_dir():
-            path = Path(snapshot_download(checkpoint, revision="paper"))
+            path = Path(snapshot_download(checkpoint, revision="conclick"))
         base = AutoModelForImageTextToText.from_pretrained(
             BASE_MODEL, revision=BASE_REVISION, dtype=torch.bfloat16,
             device_map="auto", attn_implementation="sdpa",
@@ -66,13 +66,13 @@ class SelectGround:
         self.layers = head["layers"]
         self.weights = head["layer_head_weights"].float().flatten().softmax(0)
 
-    def predict(self, image, instruction, *, lcr=False, benchmark="screenspot_pro", ablation="full"):
+    def predict(self, image, instruction, *, reclick=False):
         source = image.convert("RGB") if isinstance(image, Image.Image) else Image.open(image).convert("RGB")
-        if lcr:
-            from lcr import revisit
-            return revisit(self, source, instruction, benchmark, ablation)
+        if reclick:
+            from reclick import revisit
+            return revisit(self, source, instruction)
         result, _, _, _ = self.observe(source, instruction)
-        return {"method": "SelectGround", **result}
+        return {"method": "ConClick", **result}
 
     def inputs(self, image, instruction):
         messages = [{

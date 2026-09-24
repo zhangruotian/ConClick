@@ -107,20 +107,17 @@ def metrics(rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", default="ruotian/SelectGround-8B")
+    parser.add_argument("--model", default="ruotian/ConClick-8B")
     parser.add_argument("--benchmark", choices=BENCHMARKS, required=True)
     parser.add_argument("--data", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--lcr", action="store_true")
-    parser.add_argument("--ablation", choices=("full", "no_competitors", "no_selector"), default="full")
+    parser.add_argument("--reclick", action="store_true")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--num-shards", type=int, default=1)
     parser.add_argument("--shard", type=int, default=0)
     args = parser.parse_args()
     if not 0 <= args.shard < args.num_shards:
         parser.error("--shard must be in [0, --num-shards)")
-    if args.ablation != "full" and not args.lcr:
-        parser.error("--ablation requires --lcr")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     settings_path = args.output.with_suffix(".settings.json")
     settings = json.loads(json.dumps(vars(args), default=str))
@@ -136,15 +133,14 @@ def main():
     cases = (case for i, case in enumerate(load_cases(args.benchmark, args.data)) if i % args.num_shards == args.shard)
     if args.limit is not None:
         cases = itertools.islice(cases, args.limit)
-    from selectground import SelectGround
-    grounder = SelectGround(args.model)
+    from conclick import ConClick
+    grounder = ConClick(args.model)
     with args.output.open("a") as output:
         for case in cases:
             if case["id"] in done:
                 continue
             image = case["image"] if isinstance(case["image"], Image.Image) else Image.open(case["image"]).convert("RGB")
-            pred = grounder.predict(image, case["instruction"], lcr=args.lcr,
-                                    benchmark=args.benchmark, ablation=args.ablation)
+            pred = grounder.predict(image, case["instruction"], reclick=args.reclick)
             row = {"id": case["id"], **pred, "label": classify(pred["point"], case, image.size)}
             rows.append(row)
             output.write(json.dumps(row) + "\n")

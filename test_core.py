@@ -1,8 +1,8 @@
 import unittest
 
 from evaluate import classify, contains, metrics
-from lcr import WEIGHTS, crop_box, response, select, zscore
-from selectground import prediction
+from reclick import crop_box, response, select, zscore
+from conclick import prediction
 
 
 class CoreTests(unittest.TestCase):
@@ -36,10 +36,25 @@ class CoreTests(unittest.TestCase):
             "q0": {"p0": ("[100,100]", -2.), "q0": ("[900,900]", -1.)},
         }
         # Both receive only the other view's evidence; equal scores retain view order.
-        best = select(candidates, evidence, {"p0": 0., "q0": 0.}, (100, 100), (0., 0., 0.))
+        best = select(candidates, evidence, (100, 100))
         self.assertEqual(best["name"], "p0")
         self.assertEqual(zscore([1., 1.]), [0., 0.])
-        self.assertEqual(WEIGHTS["mmbench_gui_l2"], (.475, 1.625, .3))
+
+    def test_equal_cross_view_and_agreement(self):
+        candidates = [
+            {"name": "p0", "source_view": "full", "point": [10, 10]},
+            {"name": "q0", "source_view": "q0", "point": [20, 10]},
+            {"name": "grid_0", "source_view": "grid_0", "point": [90, 90]},
+        ]
+        evidence = {"other": {
+            "p0": ("[100,100]", -1.),
+            "q0": ("[200,100]", -1.1),
+            "grid_0": ("[900,900]", -3.),
+        }}
+        # Equal-weight agreement overcomes p0's small likelihood advantage.
+        self.assertEqual(select(candidates, evidence, (100, 100))["name"], "q0")
+        # The paper retains the initial click when no cross-view support exists.
+        self.assertEqual(select(candidates, {}, (100, 100))["name"], "p0")
 
     def test_denominator(self):
         result = metrics([{"label": "correct"}, {"label": "others"}])
@@ -54,7 +69,7 @@ class CoreTests(unittest.TestCase):
         values = {"p0": ("[200,200]", -1.), "q0": ("[200,200]", -1.),
                   "grid_0": ("[800,800]", -5.)}
         evidence = {name: values for name in ("full", "q0", "grid_0")}
-        best = select(candidates, evidence, dict.fromkeys(values, 0.), (100, 100), (0., 0., 0.))
+        best = select(candidates, evidence, (100, 100))
         self.assertEqual(best["name"], "p0")
 
 
